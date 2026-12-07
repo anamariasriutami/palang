@@ -1,0 +1,491 @@
+openapi: 3.0.3
+info:
+  title: Palang API
+  version: 2.0.0
+  description: |
+    REST API Palang, sistem rencana studi dan jadwal kuliah (sebelumnya SIMAKMA, lalu Lajur).
+
+    **Autentikasi:** Laravel Sanctum (Bearer token). Ambil token lewat `POST /api/login`,
+    lalu kirim header `Authorization: Bearer <token>`. Token berlaku 24 jam (`SANCTUM_EXPIRATION`).
+
+    **Format respons:** `{ "success": bool, "message": string, "data": ... }`.
+    Endpoint daftar memakai pagination Laravel (10 item per halaman, parameter `page`).
+
+    **Kode status:** 200/201 sukses · 401 tanpa/token salah · 403 role tidak sesuai ·
+    404 data tidak ditemukan · 409 data masih dipakai data lain · 422 validasi gagal · 429 terlalu banyak percobaan login.
+
+    Catatan: alur KRS/KHS saat ini hanya tersedia lewat antarmuka web.
+    Registrasi publik tidak tersedia; akun dibuat oleh admin.
+servers:
+  - url: http://localhost:8000/api
+    description: Lokal (php artisan serve)
+
+tags:
+  - name: Auth
+  - name: Admin - Master Data
+  - name: Mahasiswa
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    Error:
+      type: object
+      properties:
+        success: { type: boolean, example: false }
+        message: { type: string }
+    ValidationError:
+      type: object
+      properties:
+        success: { type: boolean, example: false }
+        message: { type: string }
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }
+          example:
+            email: ["The email field is required."]
+    User:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        email: { type: string }
+        role: { type: string, enum: [admin, dosen, mahasiswa] }
+        status: { type: string, enum: [aktif, nonaktif] }
+    MahasiswaInput:
+      type: object
+      required: [name, email, password, nim, doswal_id, prodi_id, angkatan, alamat, no_telp, gender, religion, tahun_akademik]
+      properties:
+        name: { type: string }
+        email: { type: string, format: email }
+        password: { type: string, minLength: 8 }
+        nim: { type: integer }
+        doswal_id: { type: integer, description: ID dosen wali }
+        prodi_id: { type: integer }
+        angkatan: { type: integer, example: 2023 }
+        alamat: { type: string }
+        no_telp: { type: string }
+        gender: { type: string, enum: [L, P] }
+        religion: { type: string }
+        tahun_akademik: { type: integer, example: 2023, description: Tahun masuk (4 digit) }
+    DosenInput:
+      type: object
+      required: [name, email, password, nip, prodi_id, alamat, gender, religion]
+      properties:
+        name: { type: string }
+        email: { type: string, format: email }
+        password: { type: string, minLength: 8 }
+        nip: { type: integer }
+        prodi_id: { type: integer }
+        alamat: { type: string }
+        gender: { type: string, enum: [L, P] }
+        religion: { type: string }
+    FakultasInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 255 }
+    ProdiInput:
+      type: object
+      required: [name, fakultas_id]
+      properties:
+        name: { type: string }
+        fakultas_id: { type: integer }
+    KelasInput:
+      type: object
+      required: [name, ruang, kapasitas]
+      properties:
+        name: { type: string }
+        ruang: { type: string }
+        kapasitas: { type: integer, minimum: 1 }
+    MatkulInput:
+      type: object
+      required: [kode_mk, name, sks, semester, prodi_id, dosen_id]
+      properties:
+        kode_mk: { type: string }
+        name: { type: string }
+        sks: { type: integer, minimum: 1 }
+        semester: { type: integer, minimum: 1, maximum: 8 }
+        prodi_id: { type: integer }
+        dosen_id: { type: integer, description: Dosen pengampu }
+    JadwalMatkulInput:
+      type: object
+      required: [kelas_id, matkul_id, tahun_akademik, semester, hari, jam_mulai, jam_selesai]
+      properties:
+        kelas_id: { type: integer }
+        matkul_id: { type: integer }
+        tahun_akademik: { type: integer, example: 2026, description: Tahun awal tahun akademik (2026 = 2026/2027) }
+        semester: { type: integer, minimum: 1, maximum: 8 }
+        hari: { type: string, enum: [Senin, Selasa, Rabu, Kamis, Jumat, Sabtu] }
+        jam_mulai: { type: string, example: "08:00" }
+        jam_selesai: { type: string, example: "10:30", description: Harus setelah jam_mulai }
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer }
+    Search:
+      name: search
+      in: query
+      required: false
+      schema: { type: string }
+    Page:
+      name: page
+      in: query
+      required: false
+      schema: { type: integer, default: 1 }
+  responses:
+    Unauthorized:
+      description: Token tidak ada / tidak valid / kedaluwarsa
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Role tidak memiliki akses
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Data tidak ditemukan
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: Data masih digunakan oleh data lain, tidak dapat dihapus
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ValidationFailed:
+      description: Validasi gagal
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ValidationError' }
+    Ok:
+      description: Berhasil
+    Created:
+      description: Data berhasil dibuat
+
+security:
+  - bearerAuth: []
+
+paths:
+  /login:
+    post:
+      tags: [Auth]
+      summary: Login dan dapatkan token
+      security: []
+      description: Dibatasi 10 percobaan per menit per IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email, example: admin@simakma.test }
+                password: { type: string, example: password }
+      responses:
+        '200':
+          description: Login berhasil
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  token: { type: string }
+                  token_type: { type: string, example: Bearer }
+        '401':
+          description: Email atau password salah
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429':
+          description: Terlalu banyak percobaan login
+
+  /logout:
+    post:
+      tags: [Auth]
+      summary: Logout (mencabut semua token user)
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /me:
+    get:
+      tags: [Auth]
+      summary: Data user yang sedang login
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /mahasiswa/jadwal-kuliah:
+    get:
+      tags: [Mahasiswa]
+      summary: Jadwal kuliah mahasiswa yang login (periode berjalan)
+      description: Hanya role mahasiswa. Berisi mata kuliah yang KRS-nya sudah divalidasi dosen wali.
+      parameters:
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/Page'
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  semester: { type: integer }
+                  tahun_akademik: { type: integer }
+                  total_sks: { type: integer }
+                  data: { type: object, description: Pagination Laravel berisi jadwal kuliah }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/mahasiswa:
+    get:
+      tags: [Admin - Master Data]
+      summary: Daftar mahasiswa
+      parameters: [ { $ref: '#/components/parameters/Search' }, { $ref: '#/components/parameters/Page' } ]
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Admin - Master Data]
+      summary: Tambah mahasiswa (sekaligus akun login)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MahasiswaInput' }
+      responses:
+        '201': { $ref: '#/components/responses/Created' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /admin/mahasiswa/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      tags: [Admin - Master Data]
+      summary: Detail mahasiswa
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Admin - Master Data]
+      summary: Ubah mahasiswa (password tidak diubah lewat endpoint ini)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MahasiswaInput' }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+    delete:
+      tags: [Admin - Master Data]
+      summary: Hapus mahasiswa beserta akun login
+      description: Ditolak (409) jika mahasiswa sudah memiliki KRS/KHS/jadwal.
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /admin/dosen:
+    get:
+      tags: [Admin - Master Data]
+      summary: Daftar dosen
+      parameters: [ { $ref: '#/components/parameters/Page' } ]
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+    post:
+      tags: [Admin - Master Data]
+      summary: Tambah dosen (sekaligus akun login)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DosenInput' }
+      responses:
+        '201': { $ref: '#/components/responses/Created' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /admin/dosen/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      tags: [Admin - Master Data]
+      summary: Detail dosen
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Admin - Master Data]
+      summary: Ubah dosen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DosenInput' }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+    delete:
+      tags: [Admin - Master Data]
+      summary: Hapus dosen beserta akun login
+      description: Ditolak (409) jika dosen masih menjadi dosen wali atau pengampu mata kuliah.
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /admin/fakultas:
+    get:
+      tags: [Admin - Master Data]
+      summary: Daftar fakultas
+      parameters: [ { $ref: '#/components/parameters/Search' }, { $ref: '#/components/parameters/Page' } ]
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+    post:
+      tags: [Admin - Master Data]
+      summary: Tambah fakultas
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FakultasInput' }
+      responses:
+        '201': { $ref: '#/components/responses/Created' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /admin/fakultas/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      tags: [Admin - Master Data]
+      summary: Detail fakultas
+      responses: { '200': { $ref: '#/components/responses/Ok' }, '404': { $ref: '#/components/responses/NotFound' } }
+    put:
+      tags: [Admin - Master Data]
+      summary: Ubah fakultas
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/FakultasInput' } } } }
+      responses: { '200': { $ref: '#/components/responses/Ok' }, '422': { $ref: '#/components/responses/ValidationFailed' } }
+    delete:
+      tags: [Admin - Master Data]
+      summary: Hapus fakultas
+      responses: { '200': { $ref: '#/components/responses/Ok' }, '409': { $ref: '#/components/responses/Conflict' } }
+
+  /admin/prodi:
+    get:
+      tags: [Admin - Master Data]
+      summary: Daftar program studi
+      parameters: [ { $ref: '#/components/parameters/Search' }, { $ref: '#/components/parameters/Page' } ]
+      responses: { '200': { $ref: '#/components/responses/Ok' } }
+    post:
+      tags: [Admin - Master Data]
+      summary: Tambah program studi
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ProdiInput' } } } }
+      responses: { '201': { $ref: '#/components/responses/Created' }, '422': { $ref: '#/components/responses/ValidationFailed' } }
+  /admin/prodi/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      tags: [Admin - Master Data]
+      summary: Detail program studi
+      responses: { '200': { $ref: '#/components/responses/Ok' }, '404': { $ref: '#/components/responses/NotFound' } }
+    put:
+      tags: [Admin - Master Data]
+      summary: Ubah program studi
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ProdiInput' } } } }
+      responses: { '200': { $ref: '#/components/responses/Ok' }, '422': { $ref: '#/components/responses/ValidationFailed' } }
+    delete:
+      tags: [Admin - Master Data]
+      summary: Hapus program studi
+      responses: { '200': { $ref: '#/components/responses/Ok' }, '409': { $ref: '#/components/responses/Conflict' } }
+
+  /admin/kelas:
+    get:
+      tags: [Admin - Master Data]
+      summary: Daftar kelas
+      parameters: [ { $ref: '#/components/parameters/Search' }, { $ref: '#/components/parameters/Page' } ]
+      responses: { '200': { $ref: '#/components/responses/Ok' } }
+    post:
+      tags: [Admin - Master Data]
+      summary: Tambah kelas
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/KelasInput' } } } }
+      responses: { '201': { $ref: '#/components/responses/Created' }, '422': { $ref: '#/components/responses/ValidationFailed' } }
+  /admin/kelas/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      tags: [Admin - Master Data]
+      summary: Detail kelas
+      responses: { '200': { $ref: '#/components/responses/Ok' }, '404': { $ref: '#/components/responses/NotFound' } }
+    put:
+      tags: [Admin - Master Data]
+      summary: Ubah kelas
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/KelasInput' } } } }
+      responses: { '200': { $ref: '#/components/responses/Ok' }, '422': { $ref: '#/components/responses/ValidationFailed' } }
+    delete:
+      tags: [Admin - Master Data]
+      summary: Hapus kelas
+      responses: { '200': { $ref: '#/components/responses/Ok' }, '409': { $ref: '#/components/responses/Conflict' } }
+
+  /admin/matkul:
+    get:
+      tags: [Admin - Master Data]
+      summary: Daftar mata kuliah
+      parameters: [ { $ref: '#/components/parameters/Search' }, { $ref: '#/components/parameters/Page' } ]
+      responses: { '200': { $ref: '#/components/responses/Ok' } }
+    post:
+      tags: [Admin - Master Data]
+      summary: Tambah mata kuliah
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/MatkulInput' } } } }
+      responses: { '201': { $ref: '#/components/responses/Created' }, '422': { $ref: '#/components/responses/ValidationFailed' } }
+  /admin/matkul/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      tags: [Admin - Master Data]
+      summary: Detail mata kuliah
+      responses: { '200': { $ref: '#/components/responses/Ok' }, '404': { $ref: '#/components/responses/NotFound' } }
+    put:
+      tags: [Admin - Master Data]
+      summary: Ubah mata kuliah
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/MatkulInput' } } } }
+      responses: { '200': { $ref: '#/components/responses/Ok' }, '422': { $ref: '#/components/responses/ValidationFailed' } }
+    delete:
+      tags: [Admin - Master Data]
+      summary: Hapus mata kuliah
+      responses: { '200': { $ref: '#/components/responses/Ok' }, '409': { $ref: '#/components/responses/Conflict' } }
+
+  /admin/jadwal-matkul:
+    get:
+      tags: [Admin - Master Data]
+      summary: Daftar jadwal mata kuliah
+      parameters: [ { $ref: '#/components/parameters/Search' }, { $ref: '#/components/parameters/Page' } ]
+      responses: { '200': { $ref: '#/components/responses/Ok' } }
+    post:
+      tags: [Admin - Master Data]
+      summary: Tambah jadwal mata kuliah
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/JadwalMatkulInput' } } } }
+      responses: { '201': { $ref: '#/components/responses/Created' }, '422': { $ref: '#/components/responses/ValidationFailed' } }
+  /admin/jadwal-matkul/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      tags: [Admin - Master Data]
+      summary: Detail jadwal mata kuliah
+      responses: { '200': { $ref: '#/components/responses/Ok' }, '404': { $ref: '#/components/responses/NotFound' } }
+    put:
+      tags: [Admin - Master Data]
+      summary: Ubah jadwal mata kuliah
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/JadwalMatkulInput' } } } }
+      responses: { '200': { $ref: '#/components/responses/Ok' }, '422': { $ref: '#/components/responses/ValidationFailed' } }
+    delete:
+      tags: [Admin - Master Data]
+      summary: Hapus jadwal mata kuliah
+      responses: { '200': { $ref: '#/components/responses/Ok' }, '409': { $ref: '#/components/responses/Conflict' } }

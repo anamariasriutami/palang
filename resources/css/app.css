@@ -1,0 +1,284 @@
+@import '@fontsource-variable/atkinson-hyperlegible-next';
+@import '@fontsource-variable/atkinson-hyperlegible-mono';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ------------------------------------------------------------------
+   Palang: dasar
+   Prinsip: lihat docs/DESIGN.md
+   ------------------------------------------------------------------ */
+@layer base {
+    html {
+        -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+        @apply bg-sheet font-sans text-base text-ink antialiased;
+    }
+
+    h1, h2, h3 {
+        @apply text-ink;
+    }
+
+    /* Angka selalu tabular agar kolom tidak "bergoyang" (pola Stripe). */
+    table, .tabular {
+        font-variant-numeric: tabular-nums;
+    }
+
+    /*
+     * Fokus keyboard: kuning palang dengan garis hitam (pola GOV.UK).
+     * Terlihat di atas putih, abu-abu, maupun header hitam.
+     */
+    :focus-visible {
+        outline: 3px solid theme('colors.focus');
+        outline-offset: 0;
+        box-shadow: inset 0 0 0 2px theme('colors.ink.DEFAULT');
+    }
+
+    a:focus-visible {
+        outline: 3px solid transparent;
+        background-color: theme('colors.focus');
+        box-shadow: 0 -2px theme('colors.focus'), 0 4px theme('colors.ink.DEFAULT');
+        color: theme('colors.ink.DEFAULT') !important;
+        text-decoration: none;
+    }
+
+    [x-cloak] {
+        display: none !important;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after {
+            animation-duration: 0.01ms !important;
+            transition-duration: 0.01ms !important;
+        }
+    }
+}
+
+/* ------------------------------------------------------------------
+   Komponen
+   ------------------------------------------------------------------ */
+@layer components {
+    /* Judul halaman: besar dan tebal, keterangan kecil di atasnya. */
+    .page-caption {
+        @apply mb-1 block text-lg text-ink-soft;
+    }
+
+    .page-title {
+        @apply text-2xl font-bold tracking-tight text-ink sm:text-[2.5rem] sm:leading-[1.1];
+    }
+
+    .figure {
+        @apply font-bold tabular-nums text-ink;
+    }
+
+    .code {
+        @apply font-mono text-[0.92em] tracking-tight;
+    }
+
+    .link {
+        @apply text-link underline decoration-1 underline-offset-[3px] hover:text-link-hover hover:decoration-[3px];
+    }
+
+    /* Kotak bergaris (summary card GOV.UK): judul di pita abu-abu. */
+    .sheet {
+        @apply border border-rule bg-sheet;
+    }
+
+    .sheet-head {
+        @apply flex flex-wrap items-center justify-between gap-3 border-b border-rule bg-paper px-5 py-3;
+    }
+
+    .sheet-title {
+        @apply text-lg font-bold text-ink;
+    }
+
+    .sheet-body {
+        @apply px-5 py-5;
+    }
+
+    /* Tombol: siku, tebal, dengan "bayangan" bawah 2px seperti tombol fisik. */
+    .btn {
+        @apply relative inline-flex items-center justify-center gap-2 px-4 py-2 text-base font-bold leading-6 transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+    }
+
+    .btn:active:not(:disabled) {
+        top: 2px;
+        box-shadow: none !important;
+    }
+
+    .btn:focus-visible {
+        @apply bg-focus text-ink;
+        outline: 3px solid transparent;
+        box-shadow: 0 2px 0 theme('colors.ink.DEFAULT') !important;
+    }
+
+    .btn-primary {
+        @apply btn bg-ink text-white hover:bg-[#2B3033];
+        box-shadow: 0 2px 0 #000;
+    }
+
+    .btn-secondary {
+        @apply btn bg-paper text-ink hover:bg-[#DBDAD9];
+        box-shadow: 0 2px 0 #8E9497;
+    }
+
+    .btn-danger {
+        @apply btn bg-no text-white hover:bg-[#8A0B17];
+        box-shadow: 0 2px 0 #55070E;
+    }
+
+    .btn-quiet {
+        @apply inline-flex items-center gap-1.5 text-base text-link underline decoration-1 underline-offset-[3px] hover:text-link-hover hover:decoration-[3px];
+    }
+
+    .btn-quiet-danger {
+        @apply inline-flex items-center gap-1.5 text-base text-no underline decoration-1 underline-offset-[3px] hover:decoration-[3px];
+    }
+
+    /* Field formulir */
+    .field-label {
+        @apply mb-1.5 block font-bold text-ink;
+    }
+
+    .field-hint {
+        @apply mt-1.5 text-sm text-ink-faint;
+    }
+
+    .field-error {
+        @apply mt-1.5 font-bold text-no;
+    }
+
+    .input {
+        @apply block w-full rounded-none border-2 border-ink bg-sheet px-2.5 py-2 text-base text-ink placeholder:text-ink-faint focus:border-ink focus:ring-0;
+    }
+
+    .input:focus {
+        outline: 3px solid theme('colors.focus');
+        outline-offset: 0;
+        box-shadow: inset 0 0 0 2px theme('colors.ink.DEFAULT');
+    }
+
+    /* Tabel: tanpa latar, garis tipis antar baris, header tebal. */
+    .ruled {
+        @apply w-full border-collapse text-left text-base;
+    }
+
+    .ruled thead th {
+        @apply border-b-2 border-ink px-3 py-2.5 text-sm font-bold text-ink first:pl-5 last:pr-5;
+    }
+
+    .ruled tbody td {
+        @apply border-b border-rule px-3 py-3 align-middle text-ink first:pl-5 last:pr-5;
+    }
+
+    .ruled tbody tr:last-child td {
+        @apply border-b-0;
+    }
+
+    .ruled tbody tr:hover td {
+        @apply bg-[#FAFAF9];
+    }
+
+    /* Summary list: kunci di kiri, nilai di kanan (GOV.UK). */
+    .form-rows > div {
+        @apply grid grid-cols-[minmax(7rem,38%)_1fr] gap-3 border-b border-rule py-3 last:border-b-0;
+    }
+
+    .form-rows dt {
+        @apply font-bold text-ink;
+    }
+
+    .form-rows dd {
+        @apply text-ink;
+    }
+
+    /* Label status (StateLabel Primer, versi siku). Ikon diberi oleh <x-status>. */
+    .stamp {
+        @apply inline-flex items-center gap-1.5 whitespace-nowrap px-2 py-0.5 text-sm font-bold leading-6;
+    }
+
+    .stamp-ok { @apply stamp bg-ok-bg text-ok; }
+    .stamp-wait { @apply stamp bg-wait-bg text-wait; }
+    .stamp-no { @apply stamp bg-no-bg text-no; }
+    .stamp-neutral { @apply stamp bg-paper text-ink-soft; }
+
+    /* Pemberitahuan di dalam halaman: garis tebal di kiri. */
+    .notice {
+        @apply border-l-[6px] px-5 py-4;
+    }
+
+    .notice-ok { @apply notice border-ok bg-ok-bg text-ink; }
+    .notice-wait { @apply notice border-wait bg-wait-bg text-ink; }
+    .notice-no { @apply notice border-no bg-no-bg text-ink; }
+    .notice-info { @apply notice border-ink bg-paper text-ink; }
+
+    /*
+     * Warna mata kuliah: jenuh, dipakai sebagai pita/kotak kecil,
+     * bukan sebagai latar pastel.
+     */
+    .course-1 { --c-edge: #1A5DA8; --c-tint: #E8EFF8; }
+    .course-2 { --c-edge: #00703C; --c-tint: #E5F1EA; }
+    .course-3 { --c-edge: #A86F00; --c-tint: #FBF1DC; }
+    .course-4 { --c-edge: #C2361C; --c-tint: #FAEAE6; }
+    .course-5 { --c-edge: #5A3A9E; --c-tint: #EFEAF7; }
+    .course-6 { --c-edge: #127A72; --c-tint: #E4F2F1; }
+
+    .course-block {
+        @apply border border-rule-strong bg-sheet text-ink;
+        border-top: 4px solid var(--c-edge);
+    }
+
+    .course-block.is-pending {
+        background: repeating-linear-gradient(135deg, var(--c-tint) 0 6px, #fff 6px 12px);
+    }
+
+    .course-dot {
+        @apply inline-block h-3 w-3 shrink-0;
+        background: var(--c-edge);
+    }
+
+    /* Meter SKS: satu petak per SKS. */
+    .meter {
+        @apply grid gap-[3px];
+        grid-template-columns: repeat(var(--meter-max), minmax(0, 1fr));
+    }
+
+    .meter-cell {
+        @apply h-8 border border-dashed border-rule-strong bg-sheet;
+    }
+
+    .meter-cell.is-filled {
+        @apply border-solid;
+        background: var(--c-edge);
+        border-color: var(--c-edge);
+    }
+
+    .meter-cell.is-draft {
+        @apply border-solid;
+        background: repeating-linear-gradient(135deg, var(--c-edge) 0 3px, #fff 3px 7px);
+        border-color: var(--c-edge);
+    }
+
+    /* Header & navigasi layanan */
+    .nav-tab {
+        @apply -mb-px inline-flex items-center whitespace-nowrap border-b-4 border-transparent px-1 py-3 font-bold text-link hover:border-rule-strong hover:text-link-hover;
+    }
+
+    .nav-tab.is-active {
+        @apply border-ink text-ink;
+    }
+
+    /* Pita palang di bawah header: kuning dan hitam. */
+    .palang-band {
+        height: 6px;
+        background: repeating-linear-gradient(-45deg, theme('colors.palang') 0 14px, theme('colors.ink.DEFAULT') 14px 28px);
+    }
+
+    .kbd {
+        @apply inline-flex min-w-[1.5rem] items-center justify-center border border-rule-strong bg-sheet px-1 font-mono text-xs text-ink-soft;
+        box-shadow: 0 1px 0 theme('colors.rule.strong');
+    }
+}
